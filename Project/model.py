@@ -90,6 +90,7 @@ class Game:
         self.parents = parents or [0] * settings.count
         self.seed = getrandbits(64) if seed is None else seed
         self.random = Random(self.seed)
+        self.order_rng = Random(f'order:{self.seed}')
         start = (generation - 1) * settings.count + 1
         self.cells = [Bacterium(start + i, row, self.parents[i], self.random)
                       for i, row in enumerate(genes)]
@@ -101,6 +102,7 @@ class Game:
     def step(self) -> bool:
         if self.ticks % HZ == 0 and self.ticks:
             self.food.add(self.settings.food, self.random)
+        self.order_rng.shuffle(self.alive)
         for cell in self.alive:
             cell.step(self.food)
         self.alive = [cell for cell in self.alive if cell.energy > 0]
@@ -109,8 +111,10 @@ class Game:
 
     def next_generation(self) -> 'Game':
         s = self.settings
-        best = sorted(self.cells, key=lambda cell: cell.score, reverse=True)[:s.count // 5]
-        parents = best * 5
+        ranked = self.cells.copy()
+        self.order_rng.shuffle(ranked)
+        ranked.sort(key=lambda cell: cell.score, reverse=True)
+        parents = ranked[:s.count // 5] * 5
         self.random.shuffle(parents)
         genes = np.array([cell.genes for cell in parents])
         changes = rng.normal(0, s.strength / 100, genes.shape)
